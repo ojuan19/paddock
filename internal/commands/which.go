@@ -1,32 +1,36 @@
 package commands
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ojuan19/paddock/internal/config"
+	"github.com/ojuan19/paddock/internal/profile"
 	"github.com/ojuan19/paddock/internal/resolver"
 	"github.com/ojuan19/paddock/internal/ui"
 )
 
 func NewWhichCmd() *cobra.Command {
-	var quiet bool
+	var quiet, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "which",
 		Short: "Show which profile applies here and why",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runWhich(cmd, quiet)
+			return runWhich(cmd, quiet, asJSON)
 		},
 	}
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "Print only the profile name")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the result as JSON (wins over --quiet)")
 	return cmd
 }
 
-func runWhich(cmd *cobra.Command, quiet bool) error {
+func runWhich(cmd *cobra.Command, quiet, asJSON bool) error {
 	pwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("getting working directory: %w", err)
@@ -41,6 +45,13 @@ func runWhich(cmd *cobra.Command, quiet bool) error {
 	}
 
 	result, err := resolver.Resolve(pwd, cfg, links)
+
+	if asJSON {
+		if err != nil {
+			return err
+		}
+		return writeWhichJSON(cmd.OutOrStdout(), result)
+	}
 
 	// --quiet bypasses ALL UI styling. Hot path for the cd-hook in Round 6.
 	if quiet {
@@ -96,4 +107,56 @@ func sourceLabel(r resolver.Result) string {
 	default:
 		return ""
 	}
+}
+
+type whichJSON struct {
+	Profile   *string `json:"profile"`
+	Rule      string  `json:"rule"`
+	Source    string  `json:"source"`
+	ConfigDir string  `json:"config_dir"`
+}
+
+func ruleName(r resolver.Rule) string {
+	switch r {
+	case resolver.RuleEnvVar:
+		return "env"
+	case resolver.RuleDotPaddockFile:
+		return "dotfile"
+	case resolver.RuleLinksJSON:
+		return "links"
+	case resolver.RuleDefaultProfile:
+		return "default"
+	default:
+		return "none"
+	}
+}
+
+func buildWhichJSON(r resolver.Result) (whichJSON, error) {
+	w := whichJSON{Rule: ruleName(r.Rule)}
+	if r.Rule == resolver.RuleNone || r.Profile == "" {
+		w.Rule = "none"
+		return w, nil
+	}
+	name := r.Profile
+	w.Profile = &name
+	w.Source = r.Source
+	if r.Rule == resolver.RuleEnvVar {
+		w.Source = "$PADDOCK_PROFILE"
+	}
+	dir, err := profile.Dir(name)
+	if err != nil {
+		return w, err
+	}
+	w.ConfigDir = dir
+	return w, nil
+}
+
+func writeWhichJSON(out io.Writer, r resolver.Result) error {
+	w, err := buildWhichJSON(r)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(w)
 }

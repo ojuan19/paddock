@@ -63,6 +63,11 @@ func runRename(cmd *cobra.Command, oldName, newName string) error {
 		return fmt.Errorf("loading links: %w", err)
 	}
 
+	hadLauncher := false
+	if home, herr := os.UserHomeDir(); herr == nil {
+		hadLauncher = launcherExists(desktopLauncherPath(home, oldName))
+	}
+
 	oldDir, err := profile.Dir(oldName)
 	if err != nil {
 		return err
@@ -78,7 +83,7 @@ func runRename(cmd *cobra.Command, oldName, newName string) error {
 		return fmt.Errorf("target directory already exists: %s", newDir)
 	}
 
-	// Phase B — mutations with rollback stack. Order: dir rename → settings →
+	// Phase B: mutations with rollback stack. Order: dir rename → settings →
 	// config → links → .paddock files. The .paddock step is best-effort and
 	// intentionally has no rollback; partial failure there leaves a clear
 	// resolver error but does not corrupt config.
@@ -127,7 +132,7 @@ func runRename(cmd *cobra.Command, oldName, newName string) error {
 	}
 
 	// Best-effort .paddock file rewrite. Only rewrite a file if it exists and
-	// its trimmed contents exactly match oldName — defensive against a user
+	// its trimmed contents exactly match oldName: defensive against a user
 	// who hand-edited a .paddock to point somewhere else.
 	rewritten, skipped := rewriteDotPaddockFiles(affectedPaths, oldName, newName)
 
@@ -147,13 +152,17 @@ func runRename(cmd *cobra.Command, oldName, newName string) error {
 		fmt.Fprintln(errOut, ui.Warn(s))
 	}
 	fmt.Fprintln(out, ui.Muted("  note: any active claude session using \""+oldName+"\" should be restarted."))
+	if hadLauncher {
+		fmt.Fprintln(out, ui.Muted("  Claude Desktop launcher found for \""+oldName+"\": run `paddock desktop "+newName+"` and `paddock desktop "+oldName+" --remove`."))
+		fmt.Fprintln(out, ui.Muted("  The old Desktop data dir is not moved automatically."))
+	}
 	return nil
 }
 
 // rewriteDotPaddockFiles iterates the given link paths, looks for a .paddock
 // file in each, and rewrites it to newName only if its trimmed contents are
 // exactly oldName. Returns (rewritten count, warning messages for files that
-// could not be rewritten — e.g. read errors).
+// could not be rewritten: e.g. read errors).
 func rewriteDotPaddockFiles(paths []string, oldName, newName string) (int, []string) {
 	var rewritten int
 	var warnings []string

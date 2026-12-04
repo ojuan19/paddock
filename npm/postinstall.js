@@ -12,7 +12,7 @@ const https = require('https');
 const crypto = require('crypto');
 const { execSync } = require('child_process');
 
-const BINARY_VERSION = '0.1.2';
+const BINARY_VERSION = '0.2.0';
 const REPO = 'ojuan19/paddock';
 
 const OS_MAP = { darwin: 'Darwin', linux: 'Linux' };

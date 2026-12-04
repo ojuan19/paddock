@@ -29,6 +29,7 @@ func newRootCmd() *cobra.Command {
 		commands.NewStatuslineCmd(),
 		commands.NewShellInitCmd(),
 		commands.NewDoctorCmd(),
+		commands.NewDesktopCmd(),
 	)
 	return root
 }
