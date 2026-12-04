@@ -1,17 +1,20 @@
 package commands
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ojuan19/paddock/internal/config"
+	"github.com/ojuan19/paddock/internal/profile"
 	"github.com/ojuan19/paddock/internal/ui"
 )
 
 func NewListCmd() *cobra.Command {
-	var showLinks bool
+	var showLinks, asJSON bool
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
@@ -28,6 +31,9 @@ func NewListCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
+			if asJSON {
+				return writeListJSON(out, c, links)
+			}
 			if len(c.Profiles) == 0 {
 				fmt.Fprintln(out, ui.Muted("No profiles yet. Run '")+ui.Bold("paddock add <name>")+ui.Muted("'."))
 				return nil
@@ -75,5 +81,49 @@ func NewListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&showLinks, "links", false, "show linked directories under each profile")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print profiles as JSON (no colors)")
 	return cmd
+}
+
+type listEntry struct {
+	Name      string   `json:"name"`
+	Color     string   `json:"color"`
+	Default   bool     `json:"default"`
+	ConfigDir string   `json:"config_dir"`
+	Links     []string `json:"links"`
+}
+
+func buildListEntries(c *config.Config, links *config.Links) ([]listEntry, error) {
+	entries := make([]listEntry, 0, len(c.Profiles))
+	for _, name := range profileNames(c) {
+		dir, err := profile.Dir(name)
+		if err != nil {
+			return nil, fmt.Errorf("profile %q: %w", name, err)
+		}
+		dirs := []string{}
+		for d, p := range links.Links {
+			if p == name {
+				dirs = append(dirs, d)
+			}
+		}
+		sort.Strings(dirs)
+		entries = append(entries, listEntry{
+			Name:      name,
+			Color:     c.Profiles[name].Color,
+			Default:   name == c.DefaultProfile,
+			ConfigDir: dir,
+			Links:     dirs,
+		})
+	}
+	return entries, nil
+}
+
+func writeListJSON(out io.Writer, c *config.Config, links *config.Links) error {
+	entries, err := buildListEntries(c, links)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(entries)
 }

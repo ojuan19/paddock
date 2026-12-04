@@ -1,4 +1,4 @@
-// Package commands — doctor.
+// Package commands: doctor.
 //
 // Spinner deviation: the original plan §6 called for spinners during checks.
 // All 11 checks complete in well under 200ms on a healthy system (the slowest
@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -170,6 +171,7 @@ func collectChecks() []checkResult {
 	if cfgErr == nil {
 		rs = append(rs, profileChecks(cfg)...)
 		rs = append(rs, linkChecks(cfg)...)
+		rs = append(rs, desktopChecks(cfg)...)
 	}
 	return rs
 }
@@ -358,7 +360,7 @@ func profileDirCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — profile dir missing"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": profile dir missing"),
 			hint:    "Expected: " + rcShort(dir),
 			fixable: true,
 			fix: func() error {
@@ -368,7 +370,7 @@ func profileDirCheck(name string, p config.Profile) checkResult {
 			fixedLine: "created",
 		}
 	}
-	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + " — profile dir ok")}
+	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + ": profile dir ok")}
 }
 
 // 8b. settings.json correct (command + color match)
@@ -382,7 +384,7 @@ func profileSettingsCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — settings.json missing"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": settings.json missing"),
 			hint:    "Run `paddock doctor --fix` to regenerate.",
 			fixable: true,
 			fix:     func() error { return profile.WriteStatuslineSettings(name, p.Color) },
@@ -398,7 +400,7 @@ func profileSettingsCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — settings.json invalid JSON"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": settings.json invalid JSON"),
 			hint:    err.Error(),
 		}
 	}
@@ -407,20 +409,20 @@ func profileSettingsCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusWarn,
-			line:    ui.Warn(profileLabel(p.Color, name) + " — settings.json has no statusLine (preserved on import)"),
+			line:    ui.Warn(profileLabel(p.Color, name) + ": settings.json has no statusLine (preserved on import)"),
 		}
 	}
 	if parsed.StatusLine.Command != expected {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — settings.json statusLine command mismatch"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": settings.json statusLine command mismatch"),
 			hint:    "Expected: " + expected,
 			fixable: true,
 			fix:     func() error { return profile.WriteStatuslineSettings(name, p.Color) },
 		}
 	}
-	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + " — settings.json ok")}
+	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + ": settings.json ok")}
 }
 
 // 9. .claude.json exists (login proxy, warn only)
@@ -431,11 +433,11 @@ func profileLoginCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusWarn,
-			line:    ui.Warn(profileLabel(p.Color, name) + " — not logged in (.claude.json missing)"),
+			line:    ui.Warn(profileLabel(p.Color, name) + ": not logged in (.claude.json missing)"),
 			hint:    "Run `paddock use " + name + " /login` to authenticate.",
 		}
 	}
-	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + " — logged in")}
+	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + ": logged in")}
 }
 
 // 11. statusline subprocess returns exit 0 with empty JSON stdin (2s timeout)
@@ -447,7 +449,7 @@ func profileStatuslineCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — statusline subprocess check skipped (paddock not on PATH)"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": statusline subprocess check skipped (paddock not on PATH)"),
 		}
 	}
 	cmd := exec.CommandContext(ctx, bin, "statusline", "--profile", name, "--color", p.Color)
@@ -457,18 +459,18 @@ func profileStatuslineCheck(name string, p config.Profile) checkResult {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — statusline subprocess timed out"),
+			line:    ui.Error(profileLabel(p.Color, name) + ": statusline subprocess timed out"),
 		}
 	}
 	if err != nil {
 		return checkResult{
 			section: "Profiles",
 			status:  statusError,
-			line:    ui.Error(profileLabel(p.Color, name) + " — statusline subprocess failed: " + err.Error()),
+			line:    ui.Error(profileLabel(p.Color, name) + ": statusline subprocess failed: " + err.Error()),
 		}
 	}
 	_ = out
-	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + " — statusline subprocess ok")}
+	return checkResult{section: "Profiles", status: statusOK, line: ui.Success(profileLabel(p.Color, name) + ": statusline subprocess ok")}
 }
 
 func profileLabel(color, name string) string {
@@ -532,6 +534,86 @@ func linkChecks(cfg *config.Config) []checkResult {
 				line:    ui.Success(dir + " → " + profileLabel(color, profName)),
 			})
 		}
+	}
+	return rs
+}
+
+// --- Desktop (macOS only) ---
+
+// desktopChecks verifies each existing Claude Desktop launcher still points at
+// the current profile dir and flags orphan launchers. Emits nothing when no
+// launchers exist.
+func desktopChecks(cfg *config.Config) []checkResult {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return desktopChecksFor(cfg, home)
+}
+
+func desktopChecksFor(cfg *config.Config, home string) []checkResult {
+	var rs []checkResult
+	for _, name := range profileNames(cfg) {
+		launcher := desktopLauncherPath(home, name)
+		if !launcherExists(launcher) {
+			continue
+		}
+		p := cfg.Profiles[name]
+		nameCopy := name
+		label := profileLabel(p.Color, name)
+		m, err := readDesktopMarker(launcher)
+		if err != nil {
+			rs = append(rs, checkResult{
+				section: "Desktop",
+				status:  statusWarn,
+				line:    ui.Warn(label + ": " + rcShort(launcher) + " was not created by paddock"),
+				hint:    "Move or rename it, then run `paddock desktop " + name + "`.",
+			})
+			continue
+		}
+		profDir, _ := profile.Dir(name)
+		if m.Profile != name || m.ProfileDir != profDir || m.DataDir != desktopDataDir(home, name, cfg.DefaultProfile) {
+			rs = append(rs, checkResult{
+				section: "Desktop",
+				status:  statusWarn,
+				line:    ui.Warn(label + ": launcher is stale"),
+				hint:    "Run `paddock desktop " + name + "` to rebuild.",
+				fixable: true,
+				fix: func() error {
+					_, err := buildDesktopLauncher(nameCopy, func(string) {})
+					return err
+				},
+				fixedLine: "rebuilt",
+			})
+			continue
+		}
+		rs = append(rs, checkResult{section: "Desktop", status: statusOK, line: ui.Success(label + ": launcher ok")})
+	}
+
+	// Orphans: marker-bearing launchers whose profile no longer exists.
+	matches, _ := filepath.Glob(filepath.Join(home, "Applications", "Claude *.app"))
+	sort.Strings(matches)
+	for _, path := range matches {
+		m, err := readDesktopMarker(path)
+		if err != nil {
+			continue // not ours; stay silent
+		}
+		if _, ok := cfg.Profiles[m.Profile]; ok {
+			continue
+		}
+		pathCopy := path
+		rs = append(rs, checkResult{
+			section:   "Desktop",
+			status:    statusWarn,
+			line:      ui.Warn("orphan launcher " + rcShort(path) + " (profile " + m.Profile + " no longer exists)"),
+			hint:      "Remove it (the data dir is kept).",
+			fixable:   true,
+			fix:       func() error { return removeDesktopLauncher(pathCopy) },
+			fixedLine: "removed",
+		})
 	}
 	return rs
 }
