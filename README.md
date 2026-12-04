@@ -23,6 +23,9 @@ Now `cd ~/work && claude` uses your work account; `cd` anywhere else falls back 
 - **Auto-switch on `cd`.** A shell hook (bash, zsh, fish; powershell experimental) picks the profile for the current folder.
 - **A colored statusline with usage.** Inside Claude Code you see `[work] 5h 42% 7d 18%`, colored by how close you are to the limit, with time to reset once you pass 80%. paddock only reads the JSON that Claude Code already sends to statuslines. No login, no token access, no network calls. Set `PADDOCK_STATUSLINE_USAGE=0` to show just the profile name.
 - **Claude Desktop profiles (macOS).** `paddock desktop <name>` creates a launcher app so each account has its own Desktop window and sign-in.
+
+  ![One Claude Desktop launcher per account, running side by side](docs/desktop.png)
+
 - **`--json` for scripts.** `paddock list --json` and `paddock which --json` print stable machine-readable output with no color codes.
 - **`paddock doctor`.** Checks the install, profiles, links and Desktop launchers, and repairs safe issues with `--fix`.
 
