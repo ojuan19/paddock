@@ -3,7 +3,7 @@
 Separate Claude accounts for work, personal and clients, switched by folder, in terminal and Claude Desktop.
 paddock never touches your credentials and never modifies Claude.
 
-<!-- demo gif: docs/demo.gif (to record) -->
+![paddock demo: profiles per folder, statusline usage, Desktop launcher](docs/demo.gif)
 
 ## Quickstart
 
